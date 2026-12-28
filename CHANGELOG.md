@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### `Changed`
 
 - [#1168](https://github.com/nf-core/ampliseq/pull/1168) - Change version to 3.3.0dev (by @erikrikarddaniel)
+- Request 1 CPU for `DADA2_FILTNTRIM` and `FORMAT_PPLACETAX`, which only use one
 
 ### `Fixed`
 
