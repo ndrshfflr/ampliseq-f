@@ -1,0 +1,65 @@
+name: Fork full nf-test
+# Runs the whole test suite on GitHub's own runners, with and without a change. The upstream nf-test workflow needs
+# nf-core's self-hosted runners and only runs tests touched by a diff.
+on:
+  push:
+    branches: [benchmark]
+    paths: [.github/workflows/fork-full-tests.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  NXF_VER: "26.04.0"
+  NXF_ANSI_LOG: false
+  SHARDS: 10
+
+jobs:
+  nf-test:
+    name: "${{ matrix.ref }} | ${{ matrix.shard }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [dev, reduce-idle-cpus]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ matrix.ref }}
+
+      - name: Free disk space and select Java
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          df -h /
+
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: ${{ env.NXF_VER }}
+
+      - uses: nf-core/setup-nf-test@v2
+        with:
+          version: "0.9.4"
+          install-pdiff: true
+
+      - name: Run nf-test
+        run: nf-test test --profile=+docker --ci --verbose --tap=test.tap --shard ${{ matrix.shard }}/${{ env.SHARDS }}
+
+      - name: Summarise
+        if: always()
+        run: |
+          df -h /
+          if [ -f test.tap ]; then grep -E '^(not )?ok' test.tap | tee -a "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: tap-${{ matrix.ref }}-${{ matrix.shard }}
+          path: test.tap
+          if-no-files-found: ignore

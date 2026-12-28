@@ -1,0 +1,54 @@
+name: Fork benchmark check
+# Checks that the benchmark script works, on the smallest dataset. Timings from shared runners are too noisy to report.
+on:
+  push:
+    branches: [benchmark]
+    paths: [benchmark/**, .github/workflows/fork-benchmark-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  NXF_VER: "26.04.0"
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Free disk space and select Java
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: ${{ env.NXF_VER }}
+
+      - name: Run the benchmark on the tiny dataset
+        run: |
+          benchmark/run_benchmark.py --ref dev --ref reduce-idle-cpus --dataset tiny \
+            --repeats 2 --cpus 4 --memory 15.GB --outdir benchmark_results
+
+      - name: Summarise
+        if: always()
+        run: if [ -f benchmark_results/summary.md ]; then cat benchmark_results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: benchmark
+          path: |
+            benchmark_results/*.md
+            benchmark_results/*.tsv
+            benchmark_results/meta.json
+            benchmark_results/runs/**/trace.tsv
+            benchmark_results/runs/**/*.log
